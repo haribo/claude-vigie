@@ -9,6 +9,17 @@ file is the single source of truth, not a second narrative.
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-06
+
+### Security
+
+- The binaries are built with Go 1.27.4 instead of Go 1.26.8, which closes the 14
+  known vulnerabilities `govulncheck` finds in the Go standard library of
+  v0.16.0's binaries. Most are in `net/http`, which serves the `vigied` API: server
+  crashes from HTTP/1 and HTTP/2 races, memory exhaustion through trailer headers,
+  unbounded `Range` parsing. The others are in `crypto/tls`, `crypto/x509` and
+  `html/template` (#874).
+
 ## [0.16.0] - 2026-09-24
 
 ### Added
@@ -855,7 +866,8 @@ across machines — it reads and reports session state; it never drives a sessio
 - The API binds `127.0.0.1` by default; every `/api/*` route is behind a
   constant-time shared-token check; request bodies are size-capped.
 
-[Unreleased]: https://github.com/haribo/claude-vigie/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/haribo/claude-vigie/compare/v0.16.1...HEAD
+[0.16.1]: https://github.com/haribo/claude-vigie/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/haribo/claude-vigie/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/haribo/claude-vigie/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/haribo/claude-vigie/compare/v0.14.3...v0.15.0
