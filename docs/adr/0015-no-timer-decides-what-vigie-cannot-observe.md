@@ -52,7 +52,28 @@ rather than inventing an end.
 
 For work that outlives its call the price is concrete and measured, and it is
 stated **twice, because one denominator flatters it.** Measured on the local corpus
-of 95 transcripts, 2026-09-17:
+of 76 transcripts, 2026-12-21:
+
+| | |
+|---|---|
+| per launch | 0 of 5928 — **none** |
+| per session that launches any | 0 of 27 — **none** |
+
+**The third time, and the largest.** The same corpus read **6 sessions in 27** —
+one in four — latched `working` before #884, and none of the six had a signal that
+never came. Each of their 46 open launches had ended in a form the parser did not
+read: a launch the permission layer refused, whose error answer means it never
+started; the `stopped` status; the orphan summary a resumed session receives, which
+carries no `<tool-use-id>` and names only twenty tasks; and a persistent Monitor's
+`expired` / `timed out` event. All four are written by Claude Code, so reading them
+is an observation and this decision is untouched. Zero on one machine on one day is
+not a claim that a notification is never lost — it is the figure the next defect
+will be measured against.
+
+The figures below are kept as they were written, because the sequence is the
+argument: each one was the residual *after* the previous fix.
+
+Measured on the local corpus of 95 transcripts, 2026-09-17:
 
 | | |
 |---|---|
@@ -73,9 +94,10 @@ and unread by vigie. They were counted here as signals that never came. Reading 
 stop is an observation, so this decision is untouched; what it removes is nine tenths
 of the bill, for the second time.
 
-Twice now this section has asked the reader to accept a price that was mostly a
-defect (#818, then #842), and both times the defect was found while investigating
-something else. That is the argument for `just residual` above, and for treating any
+Three times now this section has asked the reader to accept a price that was mostly
+a defect (#818, #842, then #884), and each time the defect was found while
+investigating something else — the third time by an operator who saw five sessions
+read `working` with nothing running under them. That is the argument for `just residual` above, and for treating any
 figure here as provisional until someone has looked for the next one.
 
 Both describe the same residual and they do not read the same way. A launch is not
@@ -117,6 +139,14 @@ have to be reopened:
 1. **It is bounded by the session.** A process found gone reads `ended` before the
    tool refinements are consulted, so the wrong state dies with the session and
    never outlives it.
+
+   *Correction (#884).* As first written this was false for a resumed session:
+   `claude --resume` keeps the transcript, so a launch latched in one process
+   stayed latched in every process that resumed it — for three months in the case
+   that surfaced it. It holds again because a resumed session is told, in its
+   transcript, which background work the previous process left unfinished (the
+   `stopped` notification and the orphan summary), and vigie now reads that. The
+   bound is the process, through what Claude Code writes when the next one starts.
 2. **It is the safe direction.** A session wrongly shown busy costs a missed
    opportunity; one wrongly shown at rest costs an interruption, which is what
    vigie exists to prevent.
