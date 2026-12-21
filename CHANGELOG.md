@@ -9,6 +9,13 @@ file is the single source of truth, not a second narrative.
 
 ## [Unreleased]
 
+### Fixed
+
+- A session no longer reads `working` for good after its background work ended in
+  a way vigie did not recognise — a refused launch, a task stopped by a resume, or
+  an expired Monitor. Such sessions stayed busy across every `claude --resume`
+  (#884).
+
 ## [0.16.1] - 2026-12-06
 
 ### Security
