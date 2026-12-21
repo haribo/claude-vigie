@@ -57,12 +57,16 @@ var (
 	// by the watcher's liveness cap (agentWindow), not permanent.
 	notifBlockRe = regexp.MustCompile(`(?s)<task-notification>(.*?)</task-notification>`)
 	toolUseIDRe  = regexp.MustCompile(`<tool-use-id>\s*(toolu_[A-Za-z0-9]+)\s*</tool-use-id>`)
-	// A notification is terminal on three statuses, not one. Measured over the
+	// A notification is terminal on four statuses, not one. Measured over the
 	// local corpus: 836 `completed`, 87 `failed`, 13 `killed`. Matching only
 	// `completed` left one background command in ten open for the rest of the
 	// transcript (#748); no agent has been observed ending any other way, but the
 	// same reading is right for both — the task is over either way.
-	terminalRe = regexp.MustCompile(`<status>\s*(completed|failed|killed)\s*</status>`)
+	//
+	// `stopped` is the fourth: Claude Code's word for a background task a resumed
+	// session found unfinished, alone or in an orphan summary. Left out, it held
+	// those sessions `working` across the resume and for good (#884).
+	terminalRe = regexp.MustCompile(`<status>\s*(completed|failed|killed|stopped)\s*</status>`)
 )
 
 // clearNotifications closes the in-flight agents named by a completed

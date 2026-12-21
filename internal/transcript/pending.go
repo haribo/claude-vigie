@@ -90,6 +90,7 @@ func (p *pendingTools) clearToolResults(raw json.RawMessage) (answered bool) {
 	var blocks []struct {
 		Type      string          `json:"type"`
 		ToolUseID string          `json:"tool_use_id"`
+		IsError   bool            `json:"is_error"`
 		Content   json.RawMessage `json:"content"`
 	}
 	if err := json.Unmarshal(raw, &blocks); err != nil {
@@ -117,7 +118,12 @@ func (p *pendingTools) clearToolResults(raw json.RawMessage) (answered bool) {
 		// own terminal <task-notification>, like an async subagent, and a stop the
 		// session declared, which Claude Code answers but never notifies (#842).
 		// Neither is a timer — see docs/design/session-status.md § 2.
-		if m, ok := p.meta[b.ToolUseID]; ok && m.background {
+		//
+		// Unless the answer is an error. Then the launch was refused — the permission
+		// layer denied it, or gave no verdict — and the command never started, so no
+		// notification can follow and keeping it open latched the session `working`
+		// for the rest of its transcript, across every resume (#884).
+		if m, ok := p.meta[b.ToolUseID]; ok && m.background && !b.IsError {
 			continue
 		}
 		delete(p.meta, b.ToolUseID)
@@ -145,16 +151,47 @@ func (p *pendingTools) clearBackgroundNotifications(raw json.RawMessage) {
 
 // clearBackgroundNotificationsIn is the scan itself, over text from whichever line
 // carried it — see clearNotificationsIn for why there are two carriers (#818).
+//
+// Three shapes end a launch, and only the first carries its `<tool-use-id>` (#884):
+//
+//   - a terminal `<status>`, keyed on the launch's `<tool-use-id>`;
+//   - a persistent Monitor that ran out its time, which says so in its `<event>`
+//     and names only its `<task-id>` — the launch is reached through the pairing
+//     #842 built;
+//   - an orphan summary, by which a resumed session reports the background work
+//     its previous process left unfinished. It closes **every** launch still open,
+//     not the ones it lists: it names at most twenty ("63 background shell command
+//     tasks didn't finish… First 20 task ids"), and whatever was still open when it
+//     lands was, by construction, launched by the process it declares gone.
 func (p *pendingTools) clearBackgroundNotificationsIn(s string) {
 	for _, blk := range notifBlockRe.FindAllStringSubmatch(s, -1) {
 		body := blk[1]
-		if !terminalRe.MatchString(body) {
+		if !terminalRe.MatchString(body) && !monitorEndedRe.MatchString(body) {
 			continue // still running — leave it in flight
 		}
+		if orphanSummaryRe.MatchString(body) {
+			p.closeAllBackground()
+			continue
+		}
+		launch := ""
 		if m := toolUseIDRe.FindStringSubmatch(body); m != nil {
-			if meta, ok := p.meta[m[1]]; ok && meta.background {
-				delete(p.meta, m[1])
-			}
+			launch = m[1]
+		} else if m := taskIDRe.FindStringSubmatch(body); m != nil {
+			launch = p.byTask[m[1]]
+		}
+		if meta, ok := p.meta[launch]; ok && meta.background {
+			delete(p.meta, launch)
+		}
+	}
+}
+
+// closeAllBackground closes every background launch still open — what an orphan
+// summary declares dead. Foreground calls are left alone: the summary speaks of
+// background tasks only.
+func (p *pendingTools) closeAllBackground() {
+	for id, m := range p.meta {
+		if m.background {
+			delete(p.meta, id)
 		}
 	}
 }
@@ -242,6 +279,21 @@ var (
 	// wording is the contract: a failed stop says something else, and must not close
 	// anything.
 	stoppedTask = regexp.MustCompile(`Successfully stopped task:\s*([A-Za-z0-9]+)`)
+	// taskIDRe reads a notification's first `<task-id>`, for the closes that carry no
+	// `<tool-use-id>` (#884).
+	taskIDRe = regexp.MustCompile(`<task-id>\s*([A-Za-z0-9]+)\s*</task-id>`)
+	// monitorEndedRe matches the event a persistent Monitor's end is reported as. Two
+	// wordings in the local corpus — `[Monitor expired after 30m with … delivered.
+	// Re-arm it …]` and `[Monitor timed out — re-arm if needed.]` — anchored on the
+	// event's opening bracket, so a watched script that merely prints the words is
+	// not read as one (#884).
+	monitorEndedRe = regexp.MustCompile(`<event>\s*\[Monitor (?:expired after|timed out)`)
+	// orphanSummaryRe marks the grouped notification a resumed session gets for the
+	// background tasks its previous process left unfinished: a list of `<task-id>`s
+	// ending with this internal marker, and no `<tool-use-id>` (#884). Only the
+	// `shell` kind exists in the local corpus, and it covers persistent Monitors as
+	// well as backgrounded Bash.
+	orphanSummaryRe = regexp.MustCompile(`<task-id>\s*__orphan_summary__:shell\s*</task-id>`)
 )
 
 // resultText flattens a tool_result's content to the text it carries. Claude Code

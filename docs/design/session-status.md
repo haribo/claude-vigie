@@ -263,10 +263,35 @@ list, typically an older Claude Code:
   would put a session at rest while its command runs, which is #810's defect one
   signal along. Claude Code emits
   the same notification shape for both, keyed on the same `<tool-use-id>`, so this
-  is one rule on a second type rather than a second mechanism. **Three statuses
-  close it — `completed`, `failed` and `killed`** (measured: 836 / 87 / 13 of 936
-  notifications). Treating only `completed` as terminal would leave one command in
-  ten open for good.
+  is one rule on a second type rather than a second mechanism. **Four statuses
+  close it — `completed`, `failed`, `killed` and `stopped`** (measured: 836 / 87 /
+  13 of 936 notifications before `stopped` was read). Treating only `completed` as
+  terminal would leave one command in ten open for good.
+
+  **Four more ends are written in the transcript, and each is read (#884).** None
+  carries the shape above, and a session holding one stayed `working` across every
+  `claude --resume`, since a resumed session keeps its transcript:
+
+  - **A refused launch.** When the permission layer denies a background call, or
+    gives no verdict, its answer is an error: the command never started, and no
+    notification can follow. The error result closes it.
+  - **`stopped`.** Claude Code's status for a background task a resumed session
+    found unfinished — "didn't finish before the previous session ended".
+  - **An orphan summary.** When several were unfinished, they come in **one**
+    notification: a list of `<task-id>`s ending with `__orphan_summary__:shell`,
+    status `stopped`, and **no `<tool-use-id>`**. It names at most twenty ("63
+    background shell command tasks didn't finish… First 20 task ids"), so it closes
+    **every** background launch still open when it lands rather than the ones it
+    lists: whatever is open at that point was launched by the process it declares
+    gone, and what the new process launches afterwards stays open. The `shell` kind
+    covers persistent `Monitor`s as well as backgrounded Bash.
+  - **A Monitor that ran out its time.** A persistent `Monitor` reports its end as
+    an `<event>` — `[Monitor expired after 30m with … delivered. Re-arm it …]` or
+    `[Monitor timed out — re-arm if needed.]` — with no `<status>` and only its
+    `<task-id>`, which reaches the launch through the task-id pairing above. An
+    ordinary event is the Monitor working, and closes nothing.
+
+  Each is an observation Claude Code wrote, not a clock, so ADR-0015 is untouched.
 
   **The notification is delivered two ways, and both count.** If the command ends
   while the session is at rest, it arrives as a `user` line. If it ends **while a
@@ -301,10 +326,13 @@ list, typically an older Claude Code:
 
   So a lost notification leaves the session reading `working` until the session
   itself ends. **What that costs depends on what it is counted against, and only
-  one of the two answers used to be written here:** about one launch in four hundred,
-  but about one session in ten among those that launch any (2 of 866, 2 of 21,
-  local corpus of 2026-09-17, from `just residual`). A launch is not what an operator looks at;
-  a row is, so the second figure is the one this paragraph is really about (#835).
+  one of the two answers used to be written here:** per launch, and per session
+  among those that launch any. A launch is not what an operator looks at; a row is,
+  so the second figure is the one this paragraph is really about (#835). On the
+  local corpus of 2026-12-21 (`just residual`) both are **zero** — 0 of 5928
+  launches, 0 of 27 sessions — against 46 launches and **6 sessions in 27** before
+  #884 read the four ends above. Zero on one machine on one day is not a claim that
+  no notification is ever lost; it is the figure to beat.
   Being open is not proof the signal was lost, either — the work may still be
   running, which since #834 is the normal case for a persistent `Monitor`.
 
@@ -316,8 +344,10 @@ list, typically an older Claude Code:
   That is accepted, not mitigated
   ([ADR-0015](../adr/0015-no-timer-decides-what-vigie-cannot-observe.md)), and it
   is tolerable for three reasons that would each have to be checked again if they
-  stopped holding: it dies with the session, since a process found gone reads
-  `ended` before these refinements are consulted; it runs in the safe direction,
+  stopped holding: it is bounded by the session, since a process found gone reads
+  `ended` before these refinements are consulted — and a resumed session, which
+  keeps its transcript, is told by Claude Code which background work its previous
+  process left behind, which is what closes it then (#884); it runs in the safe direction,
   a session wrongly shown busy costing a missed opportunity where one wrongly
   shown at rest costs an interruption; and `working` is not an attention state, so
   a latched session never calls the operator.
