@@ -8,7 +8,7 @@
 #
 # Bump this with `go-version` in .github/workflows/ci.yaml. The two are one
 # decision: a local gate is worth running only if it answers the same question.
-export GOTOOLCHAIN := "go1.27.4"
+export GOTOOLCHAIN := "go1.27.5"
 
 # Default: list all commands
 default:
@@ -220,7 +220,7 @@ code-test-race:
 # for the local pre-check, not the authority: CI resolves the newest patch release
 # itself (`check-latest`, #425) and remains what gates a merge. Bump this when CI
 # reports a stdlib advisory that the local scan misses.
-vuln-toolchain := "go1.27.4"
+vuln-toolchain := "go1.27.5"
 
 [group("code")]
 [doc("Scan for known vulnerabilities, standard library included")]
