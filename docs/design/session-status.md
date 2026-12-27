@@ -22,7 +22,7 @@ Every session shows exactly one status. What each tells the operator:
 | `idle`     | The session is open and alive but between turns — nobody is acting.     |
 | `error`    | The session hit a live Claude API error (500 / 529 / 429). Transient — clears when it recovers. The HTTP code is a DETAIL refinement, not part of the status (§ 2, #584). |
 | `stale`    | No recent report **and the machine has no watcher**, so the true state is unknown. Shown (grey, dotted `◌`) instead of a false `ended`: *no news* ≠ *dead*. Resolves once a watcher runs there (#284/#285). |
-| `ended`    | The session is over (closed, or its process is gone). Its **end time** is when vigie last saw it, not when it stopped — see below. |
+| `ended`    | The session is over (closed, its process is gone, or the conversation went on under another session — § 2). Its **end time** is when vigie last saw it, not when it stopped — see below. |
 
 `waiting` and `error` are the two statuses that call the operator, and a session can raise a call of its own on top of any status ([ADR-0010](../adr/0010-session-raised-operator-call.md)). `waiting`
 means *the operator is the blocker*; `error` means *the platform is
@@ -142,7 +142,7 @@ hooks aren't installed). It derives status from three signals — Claude Code's 
 **session registry**, whether the session's **process is alive**, and whether its
 **transcript is changing**.
 
-**The watcher answers in four steps, in this order.** The first that applies wins.
+**The watcher answers in five steps, in this order.** The first that applies wins.
 Every question about why a session shows what it shows is answered by finding
 which step it stopped at:
 
@@ -150,10 +150,16 @@ which step it stopped at:
    dead process, never a `/proc` that merely could not be read
    ([ADR-0013](../adr/0013-only-claude-code-may-report.md) is about who may
    report; #663 is about this distinction).
-2. **The registry lists it** → the registry's own status decides (below).
-3. **It left the registry, replaced in place on the same process** — the `/clear`
+2. **Its transcript says Claude Code continued it in another session, and holds
+   no exchange since** → `ended`, whether or not the registry still lists it. A
+   session moved to the background goes on under a new id in another process,
+   while the old process stays alive on a registry record nothing rewrites: read
+   at step 3, that record repeats the status of the hand-off for good
+   ([session-lineage.md](session-lineage.md) § 5, #890).
+3. **The registry lists it** → the registry's own status decides (below).
+4. **It left the registry, replaced in place on the same process** — the `/clear`
    case → `ended` (#367).
-4. **Otherwise** → the transcript heuristic (below).
+5. **Otherwise** → the transcript heuristic (below).
 
 **Then, whichever step answered, the transcript refinements run.** They never
 change a step's verdict into a different session state; they add what only the
@@ -447,8 +453,9 @@ the watcher *inferred* from a quiet transcript must **not** retract a *hook-owne
 the turn.
 
 **But an observation beats a deduction, and that outranks the sentence above.**
-The watcher reports whether its status was read from Claude Code's own session
-record — or from the process table — rather than deduced from silence. A
+The watcher reports whether its status was read from something stated — Claude
+Code's own session record, a hand-off it wrote into the transcript, or the process
+table — rather than deduced from silence. A
 *declared* `idle` is Claude Code saying the session is at rest, and it clears a
 hook-owned status; a deduced one does not.
 
@@ -538,7 +545,7 @@ trust it:
 | `working`  | hook `UserPromptSubmit`; watcher (recent transcript writes / a live `tool_use` turn) | **Reliable.** A hook pins it instantly; the watcher covers hooks-free sessions. Held through a quiet turn by authority (§ 3). |
 | `waiting`  | hook `Notification`; watcher (Claude Code's session registry) | **Reliable from either, and never inferred.** The hook is instant; the registry is read at the next scan and covers a machine with no hooks installed. What no source does is *derive* it from a quiet transcript — a permission prompt and a running tool look identical there (§ 3). |
 | `idle`     | hook `Stop`; watcher (alive + quiet) | **Reliable.** Distinguishing `idle` from `ended` rests on process presence (PID + `/proc`, [ADR-0006](../adr/0006-session-presence-via-proc.md)). |
-| `ended`    | hook `SessionEnd`; watcher (dead process, or no mapping + quiet); server (no report for ~60 s **on a machine whose watcher is still beating**) | **Reliable** for a hooked end or a dead process; a **heuristic** for a hooks-free session that simply went quiet. |
+| `ended`    | hook `SessionEnd`; watcher (dead process, a session replaced by another — § 2, steps 2 and 4 — or no mapping + quiet); server (no report for ~60 s **on a machine whose watcher is still beating**) | **Reliable** for a hooked end, a dead process or a replaced session; a **heuristic** for a hooks-free session that simply went quiet. |
 | `stale`    | server (no report for ~60 s and no watcher heartbeat from that machine) | **Reliable as an admission, not as a diagnosis.** It says only that nothing is observing the machine — the session may be alive, finished, or gone. That is the point: an unknown beats a false `ended` (§ 1, #284/#285). |
 | `error`    | watcher (`isApiErrorMessage` in the transcript) | **Reliable signal, sampled.** The flag is unambiguous, but surfaced only at the next scan, not instantly (Claude Code has no error hook). |
 | `thinking` | watcher only (last content block is a `thinking` block) | **Best-effort heuristic.** No hook signals reasoning; it is inferred from the transcript, sampled every ~2 s, invisible in a hooks-only deployment, and can briefly mis-read when a `tool_use` block follows the thinking block. |
