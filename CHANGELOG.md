@@ -9,6 +9,15 @@ file is the single source of truth, not a second narrative.
 
 ## [Unreleased]
 
+## [0.16.3] - 2026-12-27
+
+### Fixed
+
+- A session moved to the background no longer shows twice. The row it left
+  behind stayed on the status it had at that moment, `working` included, for as
+  long as its terminal was open; it now reads `ended` and leaves the default view
+  (#890).
+
 ## [0.16.2] - 2026-12-21
 
 ### Fixed
@@ -875,7 +884,8 @@ across machines — it reads and reports session state; it never drives a sessio
 - The API binds `127.0.0.1` by default; every `/api/*` route is behind a
   constant-time shared-token check; request bodies are size-capped.
 
-[Unreleased]: https://github.com/haribo/claude-vigie/compare/v0.16.2...HEAD
+[Unreleased]: https://github.com/haribo/claude-vigie/compare/v0.16.3...HEAD
+[0.16.3]: https://github.com/haribo/claude-vigie/compare/v0.16.2...v0.16.3
 [0.16.2]: https://github.com/haribo/claude-vigie/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/haribo/claude-vigie/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/haribo/claude-vigie/compare/v0.15.1...v0.16.0

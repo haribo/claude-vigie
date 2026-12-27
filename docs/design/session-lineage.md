@@ -11,6 +11,9 @@ everything in vigie, it is **detected**, never operator-set
 Status semantics live in [session-status.md](session-status.md); this doc covers
 the data (MODEL, EFFORT, CTX) and the ghost row a `/clear` would otherwise leave.
 
+A session can also be replaced by one running on **another process** — moved to
+the background. The link is a different one and so is the rule: § 5.
+
 ---
 
 ## 1. What `/clear` does, and why it looked broken
@@ -89,6 +92,56 @@ the last known value on merge, render `-`); present = known (overwrite on merge,
 render the percentage, including `0%`). The watcher parses the transcript on
 every scan, so it always reports a *known* context; a value only stays unknown
 for a session no watcher has parsed.
+
+---
+
+## 5. When the successor is another process
+
+Claude Code can move a running session to the background. The conversation goes
+on under a **new session id, in another process**, and the terminal the session
+was started in stays open on the old one. Both processes are alive, so § 2's link
+does not exist: there is no process the two ids share.
+
+Without a rule the old row never closes. Its process is not gone, and Claude Code
+still lists it — with the status it had at the second of the hand-off, which
+nothing rewrites afterwards. The board showed a session `working` a day after it
+had stopped being one, beside the row that had taken over (#890).
+
+**The link is what Claude Code writes.** The transcript it is leaving receives a
+`continued-in` line naming a session id. It is a statement, where § 2's link is a
+deduction, and it is the only signal read. The old registry record points at a
+successor too, but in a field whose meaning has to be guessed from its name; the
+transcript line says it outright.
+
+**vigie reads that the line is there, and does not follow the id.** For a running
+session sent to the background, the id is the session now doing the work. The line
+has one other observed source — a fresh session that ran `/resume` onto a session
+already in the background — and there it names neither the session Claude Code
+announces nor anything with a transcript on disk. Both are a conversation that is
+no longer in this session, which is all the rule needs.
+
+**What the operator sees.** The old row is `ended` from the hand-off and drops off
+the default view. The row that remains is the session. Nothing is carried over,
+because nothing has to be: every successor transcript observed opens with the
+conversation it inherits, so its MODEL, EFFORT and CTX are its own from the first
+scan.
+
+**The rule holds until the old session holds an exchange again.** A session is
+ended by its `continued-in` line for as long as its transcript holds **no
+exchange after it** — no `assistant` or `user` line, the test that already tells a
+session from a metadata sidecar.
+
+- Not "while it is the last line". Claude Code goes on appending metadata to a
+  transcript it has handed off — half of the transcripts measured carry some after
+  the statement — and a rule keyed on the last line would have missed them.
+- An exchange after it reopens the row, the way a later line clears every other
+  state read from a transcript.
+- **Nothing short of an exchange reopens it, and that is a limit.** Whether Claude
+  Code ever resumes a handed-off id is unobserved. If it did, the row would read
+  `ended` until the first prompt landed: a `SessionStart` reopens an ended session
+  ([session-status.md](session-status.md) § 2), and the next scan would close it
+  again. Accepted rather than guarded — the guard is a second undocumented
+  registry field, read against a case no transcript has shown.
 
 ---
 
