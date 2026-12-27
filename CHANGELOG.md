@@ -9,6 +9,13 @@ file is the single source of truth, not a second narrative.
 
 ## [Unreleased]
 
+### Fixed
+
+- A session moved to the background no longer shows twice. The row it left
+  behind stayed on the status it had at that moment, `working` included, for as
+  long as its terminal was open; it now reads `ended` and leaves the default view
+  (#890).
+
 ## [0.16.2] - 2026-12-21
 
 ### Fixed

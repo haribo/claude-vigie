@@ -64,6 +64,13 @@ func (p *Parser) foldLine(raw []byte) {
 	switch l.Type {
 	case "assistant", "user":
 		p.info.HasTurns = true // an exchange, as opposed to a metadata sidecar (#448)
+		// And an exchange after a hand-off means the session is live again, so it
+		// stops being over. Only an exchange does: Claude Code goes on appending
+		// metadata to a transcript it has handed off, and that is bookkeeping. Any
+		// `assistant` or `user` line counts, as it does for HasTurns just above —
+		// telling a typed prompt from an injected one here would be ruling on a case
+		// no transcript has shown (#890).
+		p.info.ContinuedIn = ""
 	}
 	switch l.Type {
 	case "assistant":
@@ -116,6 +123,13 @@ func (p *Parser) foldLine(raw []byte) {
 		if l.Subtype == "compact_boundary" && l.Timestamp != "" {
 			p.info.LastCompactBoundary = l.Timestamp // a compaction finished (#342)
 		}
+	case "continued-in":
+		// Claude Code carried the conversation on under another session id — a
+		// session moved to the background — and this line is the only place it
+		// says so. The old process stays alive and stays listed, so nothing else
+		// ever ends this session (#890). A line naming no session leaves the field
+		// empty, and so ends nothing.
+		p.info.ContinuedIn = l.ContinuedInSessionID
 	}
 }
 
