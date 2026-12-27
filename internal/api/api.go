@@ -37,8 +37,9 @@ type ReportRequest struct {
 	// client remains.
 	Activity string `json:"activity,omitempty"`
 	Status   string `json:"status,omitempty"` // explicit status (watcher); empty = derive from event
-	// StatusDeclared says the watcher read Status from Claude Code's own session
-	// record rather than inferring it from a quiet transcript. It is how the
+	// StatusDeclared says the watcher read Status from something Claude Code
+	// stated — its own session record, or a hand-off it wrote into the transcript
+	// (#890) — rather than inferring it from a quiet transcript. It is how the
 	// daemon tells an observation from a deduction when the two disagree
 	// (#803); absent means inferred, which is the safe reading for a watcher
 	// that predates the field.

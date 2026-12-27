@@ -13,15 +13,19 @@ import (
 // resolveStatus derives a session's status, activity, and report time. When
 // Claude Code's session registry (#254) covers the session, its own status is
 // authoritative — busy→working, idle/shell→idle, waiting→waiting — and a
-// confidently-dead process reads ended. This is exactly what a hooks-free machine
-// needs: without it, a quiet-but-alive session with no hook mapping is wrongly
-// derived as ended. The SEEN timestamp deliberately stays on the fresh transcript
-// activity, not the registry (whose status time lags a running turn). error and
-// thinking still refine the base. Sessions the registry does not cover (older
-// clients) fall back to the transcript heuristic.
-// The returned `declared` says which of the two the status rests on: Claude Code's
-// own session record and the process table — things stated — or the shape of a
-// quiet transcript, which is a deduction. The daemon needs the difference when a
+// confidently-dead process reads ended. The one thing that outranks a live
+// registry record is the transcript saying the conversation was continued in
+// another session, because that record is no longer being written (#890,
+// TestScanEndsASessionContinuedInAnotherSession). The registry is exactly what a
+// hooks-free machine needs: without it, a quiet-but-alive session with no hook
+// mapping is wrongly derived as ended. The SEEN timestamp deliberately stays on
+// the fresh transcript activity, not the registry (whose status time lags a
+// running turn). error and thinking still refine the base. Sessions the registry
+// does not cover (older clients) fall back to the transcript heuristic.
+// The returned `declared` says which of the two the status rests on: something
+// stated — Claude Code's own session record, a hand-off it wrote into the
+// transcript, the process table — or the shape of a quiet transcript, which is a
+// deduction. The daemon needs the difference when a
 // hook and this disagree: a hook silenced by an outage leaves a status behind it
 // that only an observation should be allowed to overturn (#803).
 func resolveStatus(reg map[string]sessionRecord, regByProc map[procID]string, id string, info *transcript.Info, activityAge time.Duration, lastActivity, now time.Time) (status, activity string, reportAt time.Time, declared bool) {
@@ -31,6 +35,16 @@ func resolveStatus(reg map[string]sessionRecord, regByProc map[procID]string, id
 	switch {
 	case known && registryDead(rec):
 		return "ended", activity, reportAt, true // the backing process is gone
+	case info.ContinuedIn != "":
+		// Claude Code moved the conversation to another session id, in another
+		// process — a session sent to the background. It must be asked before the
+		// registry: the old process stays alive on a record nothing rewrites, so the
+		// branch below would repeat the status of the hand-off for as long as that
+		// terminal stays open. Declared, because Claude Code wrote it; and it holds
+		// whether or not the session is still listed, since a quiet session on a
+		// live process otherwise reads idle for any duration (#890,
+		// docs/design/session-lineage.md § 5).
+		return "ended", activity, reportAt, true
 	case known:
 		base = withError(mapRegistryStatus(rec.Status), info.LastAPIError)
 		switch {

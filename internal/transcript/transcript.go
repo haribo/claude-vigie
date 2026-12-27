@@ -86,6 +86,17 @@ type Info struct {
 	// conversation, and a renamed or moved project leaves one behind with no turn
 	// in it — not a session, though it looks like one from the outside (#448).
 	HasTurns bool
+	// ContinuedIn is the session id a `continued-in` line names, for as long as no
+	// exchange follows it. A session moved to the background keeps a live process
+	// and a registry record nothing rewrites, so this line is the only thing that
+	// says it is over (#890, docs/design/session-lineage.md § 5). Empty when the
+	// session was never handed off, or holds an exchange since.
+	//
+	// Only its presence is used. The id is not followed: it is the session now
+	// doing the work when a running session is sent to the background, and
+	// something else — an id with no transcript on disk — when a fresh session
+	// attaches to one already there.
+	ContinuedIn string
 }
 
 type usage struct {
@@ -120,6 +131,9 @@ type line struct {
 	APIErrorStatus int     `json:"apiErrorStatus"`
 	Message        message `json:"message"`
 	Attachment     attach  `json:"attachment"`
+	// ContinuedInSessionID rides a `continued-in` line: the session id Claude Code
+	// names when it carries this conversation on elsewhere (#890).
+	ContinuedInSessionID string `json:"continuedInSessionId"`
 }
 
 // attach is Claude Code's *second* carrier for a `<task-notification>`. When a
